@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Snake Rétro</title>
+    <link rel="icon" href="https://cdn-icons-png.flaticon.com/128/1067/1067840.png" type="image/png" />
+
+    <style>
+        body {
+            margin: 0;
+            background: black;
+            font-family: 'Courier New', monospace;
+            color: #0f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+
+        }
+
+        h1 {
+            margin-top: 20px;
+            font-size: 2.6em;
+        }
+
+        #scoreboard {
+            margin-bottom: 20px;
+            font-size: 1.5em;
+            padding: 10px 22px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid rgb(255, 0, 0);
+            box-shadow: 0 0 10px #0f0;
+        }
+
+        canvas {
+            border: 5px solid #0f0;
+            background-color: #000;
+            box-shadow: 0 0 30px #0f0;
+            width: 50vw;
+            max-width: 400px;
+
+            aspect-ratio: 1 / 1;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        #startBtn,
+        #pauseBtn {
+            margin-top: 15px;
+            padding: 14px 30px;
+            background: #0f0;
+            color: black;
+            border: none;
+            font-size: 15px;
+            border-radius: 8px;
+        }
+
+        #pauseBtn {
+            background: #111;
+            color: #0f0;
+            border: 2px solid #0f0;
+        }
+
+        /* ===== BOUTONS MOBILE ===== */
+        #mobileControls {
+         
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #mobileControls button {
+            width: 55px;
+            height: 55px;
+            font-size: 1.5em;
+            border-radius: 10px;
+            background: #111;
+            color: #0f0;
+            border: 2px solid #0f0;
+        }
+
+        #mobileControls .middleRow {
+            display: flex;
+            gap: 6px;
+        }
+
+        /* ===== PC : boutons à droite du canvas ===== */
+        @media (min-width: 900px) {
+            .gameContainer {
+
+                gap: 40px;
+                margin-top: 20px;
+            }
+
+            #mobileControls {
+                transform: translateY(40px);
+            }
+
+
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🐍 Snake Rétro</h1>
+
+    <div id="scoreboard">
+        Score : <span id="score">0</span>
+        &nbsp;|&nbsp;
+        Meilleur : <span id="bestScore">0</span>
+    </div>
+    <p style="padding: 10px;">Recréé et réinventé par Wenceslas Jude BOUITY,<br>
+        ce jeu rend hommage au légendaire Snake,<br>
+        Amusez-vous bien!🐍💚</p>
+    <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+        <button id="startBtn">Démarrer</button>
+        <button id="pauseBtn">Pause</button>
+    </div>
+    <div class="gameContainer">
+        <canvas id="game" width="400" height="400"></canvas>
+
+        <!-- Boutons Tactiles -->
+        <div id="mobileControls">
+            <button id="upBtn" style="display: flex; justify-content: center;"><img src="svg/icons8-flèche-48 (1).png"
+                    alt=""></button>
+
+            <div class="middleRow">
+                <button id="leftBtn" style="display: flex; justify-content: center;"><img
+                        src="svg/icons8-flèche-48 (3).png" alt=""></button>
+                <button id="downBtn" style="display: flex; justify-content: center;"><img src="svg/icons8-flèche-48.png"
+                        alt=""></button>
+                <button id="rightBtn" style="display: flex; justify-content: center;"><img
+                        src="svg/icons8-flèche-48 (2).png" alt=""></button>
+            </div>
+
+
+        </div>
+    </div>
+
+
+
+
+
+    <script>
+        const canvas = document.getElementById("game");
+        const ctx = canvas.getContext("2d");
+        const scoreEl = document.getElementById("score");
+        const bestScoreEl = document.getElementById("bestScore");
+
+        const startBtn = document.getElementById("startBtn");
+        const pauseBtn = document.getElementById("pauseBtn");
+
+        let snake, dx, dy, foods, score, intervalId, speed, fruitsEaten;
+        let isPaused = false;
+
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+
+        let bestScore = Number(localStorage.getItem("snakeBestScore")) || 0;
+        bestScoreEl.textContent = bestScore;
+
+        const eatSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-game-ball-tap-2073.mp3");
+        const gameOverSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-arcade-retro-game-over-213.wav");
+
+        function initGame() {
+            snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }];
+            dx = 1; dy = 0;
+
+            foods = [spawnFood(), spawnFood(), spawnFood()];
+
+            score = 0;
+            fruitsEaten = 0;
+            speed = 250;
+
+            updateScore();
+            clearInterval(intervalId);
+            intervalId = setInterval(gameLoop, speed);
+        }
+
+        function spawnFood() {
+            let pos;
+            do {
+                pos = {
+                    x: Math.floor(Math.random() * tileCount),
+                    y: Math.floor(Math.random() * tileCount)
+                };
+            } while (snake.some(s => s.x === pos.x && s.y === pos.y)
+                || foods?.some(f => f.x === pos.x && f.y === pos.y));
+
+            return pos;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            snake.forEach((part, i) => {
+                if (i === 0) {
+                    ctx.fillStyle = "#0ff";
+                    ctx.beginPath();
+                    ctx.arc(part.x * gridSize + 10, part.y * gridSize + 10, 10, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = "#0f0";
+                    ctx.fillRect(part.x * gridSize + 2, part.y * gridSize + 2, gridSize - 4, gridSize - 4);
+                }
+            });
+
+            foods.forEach(food => {
+                ctx.fillStyle = "red";
+                ctx.beginPath();
+                ctx.arc(food.x * gridSize + 10, food.y * gridSize + 10, 7, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function update() {
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount)
+                return endGame();
+
+            if (snake.some(s => s.x === head.x && s.y === head.y))
+                return endGame();
+
+            snake.unshift(head);
+
+            let ateFood = false;
+            foods.forEach((f, index) => {
+                if (head.x === f.x && head.y === f.y) {
+                    score++;
+                    fruitsEaten++;
+                    updateScore();
+                    foods[index] = spawnFood();
+                    eatSound.play();
+                    ateFood = true;
+                }
+            });
+
+            if (!ateFood) snake.pop();
+        }
+
+        function updateScore() {
+            scoreEl.textContent = score;
+            if (score > bestScore) {
+                bestScore = score;
+                bestScoreEl.textContent = bestScore;
+                localStorage.setItem("snakeBestScore", bestScore);
+            }
+        }
+
+        function endGame() {
+            clearInterval(intervalId);
+            gameOverSound.play();
+            setTimeout(() => alert("💀 Game Over ! Score : " + score), 100);
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+        }
+
+        /* ===== CONTROLES CLAVIER ===== */
+        document.addEventListener("keydown", e => {
+            if (e.key === "ArrowUp" && dy === 0) { dx = 0; dy = -1; }
+            if (e.key === "ArrowDown" && dy === 0) { dx = 0; dy = 1; }
+            if (e.key === "ArrowLeft" && dx === 0) { dx = -1; dy = 0; }
+            if (e.key === "ArrowRight" && dx === 0) { dx = 1; dy = 0; }
+        });
+
+        /* ===== CONTROLES MOBILE ===== */
+        document.getElementById("upBtn").onclick = () => { if (dy === 0) dy = -1, dx = 0; };
+        document.getElementById("downBtn").onclick = () => { if (dy === 0) dy = 1, dx = 0; };
+        document.getElementById("leftBtn").onclick = () => { if (dx === 0) dx = -1, dy = 0; };
+        document.getElementById("rightBtn").onclick = () => { if (dx === 0) dx = 1, dy = 0; };
+
+        /* ===== SWIPE MOBILE ===== */
+        let startX, startY;
+        canvas.addEventListener("touchstart", e => {
+            startX = e.touches[0].clientX;
+            startY = e.touches[0].clientY;
+        });
+
+        canvas.addEventListener("touchmove", e => {
+            if (!startX || !startY) return;
+
+            const dxTouch = e.touches[0].clientX - startX;
+            const dyTouch = e.touches[0].clientY - startY;
+
+            if (Math.abs(dxTouch) > Math.abs(dyTouch)) {
+                if (dxTouch > 30 && dx !== -1) dx = 1, dy = 0;
+                if (dxTouch < -30 && dx !== 1) dx = -1, dy = 0;
+            } else {
+                if (dyTouch > 30 && dy !== -1) dx = 0, dy = 1;
+                if (dyTouch < -30 && dy !== 1) dx = 0, dy = -1;
+            }
+
+            startX = null;
+            startY = null;
+        });
+
+        pauseBtn.onclick = () => {
+            if (isPaused) {
+                intervalId = setInterval(gameLoop, speed);
+                pauseBtn.textContent = "Pause";
+            } else {
+                clearInterval(intervalId);
+                pauseBtn.textContent = "Reprendre";
+            }
+            isPaused = !isPaused;
+        };
+
+        startBtn.onclick = initGame;
+    </script>
+
+</body>
+
+</html>
